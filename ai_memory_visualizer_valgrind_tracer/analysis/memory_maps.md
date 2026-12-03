@@ -71,49 +71,5 @@ Frames end in LIFO order: depth 3, 2, 1, 0.
 | 34 | `b = a;` aliasing: `a` and `b` both hold 0x6000010b91a0 (normal run) |
 | 38 | `free(a)`: the block returns to the allocator. `a` and `b` keep the same address value but are both dangling |
 | 40 | prints the value of `b` only. No memory access, so not an invalid read |
-| 42 | `b[2]`: invalid read of 4 bytes in the block freed at line 38 (confirmed by ASan) |
-| 44 | `b[3] = 1234`: invalid write in the freed block (code analysis only) |
-| 45 | `b[3]`: invalid read in the freed block (code analysis only) |
-
-### Notes
-
-- No leak: the block is freed exactly once.
-- No `free(b)`: it would be a double free, since `b` aliases the same block.
-- In the normal run `b[2]` printed 22 before `free` and 2043 after. The cause is not confirmed. It is undefined behavior, not an "old value that stays".
-- The normal run did not crash. That does not mean the program is correct.
-
-### AddressSanitizer check (separate run, ASan allocator, so addresses differ)
-
-- Line 40 produced no error.
-- First error: `heap-use-after-free`, READ of size 4 at line 42, 8 bytes inside the 20-byte block `[0x603000001ae0, 0x603000001af4)`.
-- Freed at line 38, allocated at line 12 (`make_numbers`), called from line 30.
-- ASan aborted at line 42, so lines 44 and 45 did not run in this build.
-- I used ASan, not Valgrind.
-
----
-
-## 3. Corrections to the AI-generated maps
-
-I asked an AI tool for step-by-step memory maps and checked them against the code and my real program output. I found these problems:
-
-| Type | What the AI said | What is correct | Evidence |
-|---|---|---|---|
-| Incomplete | (stack) Used invented addresses (`0x1000`, `0x1010`) and gave no stack direction or frame spacing | The stack grows to lower addresses, 0x20 per `walk_stack` level | `&marker`: 3704, 36e4, 36c4, 36a4 |
-| Incorrect | (stack) At depth 3 it described only `dump_frame("exit", 3)` | Depth 3 also runs `dump_frame("enter", 3)` first, so there are 8 calls in total | Output shows `[enter] depth=3` and `[exit] depth=3` |
-| Misleading | (aliasing) Listed line 40 among the problems Valgrind would detect | Line 40 only prints the pointer value, with no memory access. ASan did not flag it | ASan: line 40 printed normally, first error at line 42 |
-| Incomplete | (aliasing) Drew the freed block still holding 0, 11, 22, 33, 44 without saying the values may change | After `free`, `b[2]` read 2043 instead of 22 | Normal run output |
-
-**Why the AI was wrong:** it did not run the program, and it mixed two different things: the C rule (a pointer value is indeterminate after `free`) and what a tool detects (memory accesses).
-
-**How I corrected it:** I ran both programs, compared addresses and output with the AI's claims, and ran AddressSanitizer on `aliasing_example` to check line 40.
-
-**What I kept from the AI because it matched the code:** lifetimes of locals and of the heap block, `arr` and the array it points to are different things, `b = a` copies only the address, `free(a)` makes both `a` and `b` dangling without changing their values, LIFO frame order.
-
----
-
-## 4. AI usage
-
-- Tool used: ChatGPT
-- Prompt: "Give me a step-by-step memory map after each line: stack frames, heap, pointer values and aliases, and when each object ends."
-- I treated the AI output as a hypothesis and verified it against the code and real program output.
-- Also used Claude to review the file against the code and output.
+| 42 | `b[2]`: invalid read of 4 bytes in the block freed at line 38 (confirmed by ASan and Valgrind) |
+| 44 | `b[3] = 1234`: invalid write in the freed block (confirmed by Valgrind, see valgrind_analysis.md)
