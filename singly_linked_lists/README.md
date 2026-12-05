@@ -8,6 +8,7 @@ This project covers singly linked lists in C: how to build, traverse and free th
 |---|---|
 | `lists.h` | Header file with the `list_t` struct and function prototypes |
 | `0-print_list.c` | Function that prints all the elements of a `list_t` list |
+| `1-list_len.c` | Function that returns the number of elements in a `list_t` list |
 
 ## Compilation
 
