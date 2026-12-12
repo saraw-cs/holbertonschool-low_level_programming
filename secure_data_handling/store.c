@@ -20,27 +20,32 @@ static node_t *node_create(session_t *s)
 
 int store_add(store_t *st, session_t *s)
 {
-	node_t *n, *cur;
+        node_t *n, *cur;
 
-	if (!st || !s || !s->id)
-		return 0;
+        if (!st || !s || !s->id) {
+                session_destroy(s);
+                return 0;
+        }
 
-	cur = st->head;
-	while (cur) {
-		if (cur->sess && cur->sess->id && strcmp(cur->sess->id, s->id) == 0)
-			return 0;
-		cur = cur->next;
-	}
+        cur = st->head;
+        while (cur) {
+                if (cur->sess && cur->sess->id && strcmp(cur->sess->id, s->id) == 0) {
+                        session_destroy(s);
+                        return 0;
+                }
+                cur = cur->next;
+        }
 
-	n = node_create(s);
-	if (!n) {
-		return 0;
-	}
+        n = node_create(s);
+        if (!n) {
+                session_destroy(s);
+                return 0;
+        }
 
-	n->next = st->head;
-	st->head = n;
-	return 1;
-}
+        n->next = st->head;
+        st->head = n;
+        return 1;	
+} 
 
 session_t *store_get(store_t *st, const char *id)
 {
@@ -71,16 +76,17 @@ int store_delete(store_t *st, const char *id, session_t **out)
 	while (cur) {
 		if (cur->sess && cur->sess->id && strcmp(cur->sess->id, id) == 0) {
 			if (prev)
-				prev->next = cur->next;
-			else
-				st->head = cur->next;
+                                 prev->next = cur->next;
+                        else
+                                 st->head = cur->next;
 
-			if (out)
-				*out = cur->sess;
+                        if (out)
+                                 *out = cur->sess;
+                        else
+                                 session_destroy(cur->sess);
 
-			session_destroy(cur->sess);
-			free(cur);
-			return 1;
+                        free(cur);
+                        return 1;
 		}
 		prev = cur;
 		cur = cur->next;
@@ -89,22 +95,24 @@ int store_delete(store_t *st, const char *id, session_t **out)
 	return 0;
 }
 
+
 void store_destroy(store_t *st)
 {
-	node_t *cur, *next;
+        node_t *cur, *next;
 
-	if (!st)
-		return;
+        if (!st)
+                return;
 
-	cur = st->head;
-	while (cur) {
-		next = cur->next;
+        cur = st->head;
+        st->head = NULL;
 
-		session_destroy(cur->sess);
+        while (cur) {
+                next = cur->next;
 
-		free(cur);
+                if (cur->sess)
+                        session_destroy(cur->sess);
 
-		cur = next;
-	}
-	st->head = NULL;
+                free(cur);
+                cur = next;
+        }
 }
